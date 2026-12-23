@@ -12,6 +12,7 @@
 #   ra3.sh build   mac|ios|android
 #   ra3.sh install mac <folder>        make a self-contained app with your game files inside
 #   ra3.sh install ios|android <device>
+#   ra3.sh export  ios <folder>        save the built app as an .ipa, without your game files
 #   ra3.sh copy    ios|android <device>   copy your game files to the device; files already there are skipped
 #   ra3.sh log     ios|android <device>   print the last log from the device
 #
@@ -238,6 +239,18 @@ renewal_add() {
     [[ -x "${tool}" ]] || { echo "NOTE: Renewal is not installed, so it did not get a copy of this app."; return 0; }
     step "Giving Renewal a copy"; "${tool}" add "$1" || echo "NOTE: The app is installed, but Renewal did not get a copy. Its message is in the log."
 }
+# Packs a built app as an .ipa. It is signed for the devices in its profile, and replaces a file with the same name.
+save_ipa() { # app, folder, name
+    local tmp part="$2/.$3.ipa.part"; [[ -d "$2" ]] || die "The folder $2 does not exist"; step "Saving $3.ipa"
+    tmp="$(mktemp -d)" && mkdir "${tmp}/Payload" && ditto --norsrc --noextattr "$1" "${tmp}/Payload/$(basename "$1")" &&
+        ( cd "${tmp}" && ditto -c -k --norsrc --keepParent Payload app.ipa ) && cp "${tmp}/app.ipa" "${part}" && mv -f "${part}" "$2/$3.ipa" ||
+        { rm -rf "${tmp}" "${part}"; die "Could not save $3.ipa. Check that the folder can be written to and has space."; }
+    rm -rf "${tmp}"; step "Saved: $2/$3.ipa"
+}
+export_app() {
+    local app; [[ "$1" == ios ]] || die "Only the iPhone and iPad app can be saved as an .ipa"
+    app="$(sed -n 's/^Built //p' "${BUILD}/ios/link.txt" 2>/dev/null)"; [[ -d "${app}" ]] || die "Build for iPhone and iPad first"; save_ipa "${app}" "$2" "${NAME}"
+}
 install_app() {
     case "$1" in
         mac) install_mac "$2" ;;
@@ -291,6 +304,7 @@ case "${1:-}" in
     teams)   teams ;;
     build)   target "${2:-}"; build "$2" ;;
     install) target "${2:-}"; install_app "$2" "${3:?device or folder?}" ;;
+    export)  target "${2:-}"; export_app "$2" "${3:?folder?}" ;;
     copy)    target "${2:-}"; copy_data "$2" "${3:?device?}" ;;
     log)     target "${2:-}"; log "$2" "${3:?device?}" ;;
     *) awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "$0"; exit 1 ;;

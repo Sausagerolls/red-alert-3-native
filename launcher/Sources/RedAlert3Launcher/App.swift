@@ -160,10 +160,14 @@ struct MainView: View {
                         ForEach(model.title.games.filter { model.installedApp($0) != nil }, id: \.self) { game in Button(model.title == .both ? "Play \(Title(rawValue: game.rawValue)!.label)" : "Play") { model.play(game) } }
                     } else {
                         Menu("More") {
-                            Button("Copy Files Only", action: model.copyOnly)
-                            Button("Get the Device's Log", action: model.showDeviceLog)
+                            if model.target == .ios { Button("Build and Save IPA…", action: model.saveIPA).disabled(model.buildBlocker != nil) }
+                            Group {
+                                Button("Copy Files Only", action: model.copyOnly)
+                                Button("Get the Device's Log", action: model.showDeviceLog)
+                            }
+                            .disabled(model.blocker != nil)
                         }
-                        .fixedSize().disabled(model.blocker != nil)
+                        .fixedSize()
                     }
                     Button("Build and Install", action: model.buildAndInstall)
                         .keyboardShortcut(.defaultAction).disabled(model.blocker != nil)
