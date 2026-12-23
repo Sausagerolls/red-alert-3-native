@@ -25,7 +25,7 @@
 #   RA3_DEVICE     iPhone or iPad to register with Apple      (ios)
 #   RA3_ICLOUD_CONTAINER   iCloud.<id>: sync saved games (ios, mac; needs a paid developer account)
 #   RA3_FILMS=0    leave the films out: about 4 GB less
-#   RA3_RENEWAL=1  give Renewal a copy after installing, so the app does not expire   (ios)
+#   RA3_RENEWAL=0  do not give Renewal a copy after installing; by default it gets one if it is installed   (ios)
 #   RA3_ANDROID_SDK  an Android SDK you already have          (default: one in the work folder)
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; SOURCE="$(cd "${HERE}/.." && pwd)"
@@ -235,9 +235,16 @@ P
 # Renewal (github.com/Sausagerolls/renewal) keeps a copy of the app and installs it again before it expires.
 renewal_add() {
     local tool="${HOME}/Library/Application Support/Renewal/renewal.py"
-    [[ "${RA3_RENEWAL:-0}" == 1 ]] || return 0
-    [[ -x "${tool}" ]] || { echo "NOTE: Renewal is not installed, so it did not get a copy of this app."; return 0; }
+    [[ "${RA3_RENEWAL:-1}" == 1 ]] || return 0
+    [[ -x "${tool}" ]] || { [[ -z "${RA3_RENEWAL:-}" ]] || echo "NOTE: Renewal is not installed, so it did not get a copy of this app."; return 0; }
     step "Giving Renewal a copy"; "${tool}" add "$1" || echo "NOTE: The app is installed, but Renewal did not get a copy. Its message is in the log."
+}
+
+# The game files too, so that Renewal can install both again if this Mac loses them. It does not take a file twice.
+renewal_files() { # reads lines of: source, tab, path in the app's Documents folder
+    local tool="${HOME}/Library/Application Support/Renewal/renewal.py"
+    [[ "${RA3_RENEWAL:-1}" == 1 && -x "${tool}" ]] || { cat >/dev/null; return 0; }
+    step "Giving Renewal your game files"; "${tool}" files "$1" --list || echo "NOTE: The game files are on the device, but Renewal did not get a copy. Its message is in the log."
 }
 # Packs a built app as an .ipa. It is signed for the devices in its profile, and replaces a file with the same name.
 save_ipa() { # app, folder, name
@@ -289,6 +296,8 @@ for f in json.load(open(sys.argv[1]))["result"]["files"]:
 local try left=1; for try in {1..20}; do on_device; left="$(comm -23 "${want}" "${have}" | wc -l)"; (( left )) || break; sleep 1; done; (( left == 0 )) || die "Some files did not arrive. Try again."   # adb returns a little before the device has written everything
     fi
     rm -f "${have}" "${want}" "${todo}" "${big:-}"; step "Game files copied"
+    [[ "${target}" == ios ]] || return 0
+    { game_list | while IFS= read -r f; do printf '%s\t%s\n' "${GAME}/$f" "RedAlert3/$f"; done; printf '%s\t%s\n' "${dll}" d3dx9_35.dll; } | renewal_files "${RA3_BUNDLE_ID}"
 }
 log() {
     if [[ "$1" == android ]]; then "${ADB}" -s "$2" shell run-as "${PACKAGE}" cat files/log.txt; return; fi
